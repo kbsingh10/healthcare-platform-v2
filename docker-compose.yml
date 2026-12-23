@@ -1,0 +1,96 @@
+# Application stack: PostgreSQL + API + Nginx (static frontend, reverse proxy, TLS) + Certbot renewal.
+# Always run with a project name and env file, e.g. (scripts/lib.sh does this for you):
+#   docker compose -p hc-production --env-file /etc/healthcare/production.env up -d
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # persistent storage; no port is published to the host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    image: healthcare-backend:${APP_TAG:-latest}
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_ENV: ${APP_ENV}
+      HOST: 0.0.0.0                           # container-internal only; the port is NOT published
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kathmandu}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-MediCare Hospital <no-reply@medicare.example>}
+      REMINDER_HOURS: ${REMINDER_HOURS:-24}
+      REMINDER_CRON: ${REMINDER_CRON:-*/15 * * * *}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    networks:
+      default:
+      shared:                                  # lets Prometheus scrape /metrics
+        aliases:
+          - ${APP_ENV}-backend
+
+  frontend:
+    image: healthcare-frontend:${APP_TAG:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN}
+      HTTPS_SUFFIX: ${HTTPS_SUFFIX:-}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-300}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # Renews Let's Encrypt certificates (DNS-01 via Cloudflare, so it works even though the VM has a private IP).
+  certbot:
+    image: certbot/dns-cloudflare:latest      # pin a version tag for stricter reproducibility
+    restart: unless-stopped
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done'
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - ${CLOUDFLARE_INI:-/etc/healthcare/cloudflare.ini}:/run/secrets/cloudflare.ini:ro
+
+volumes:
+  pgdata:
+  letsencrypt:
+
+networks:
+  shared:
+    external: true
+    name: healthcare-shared

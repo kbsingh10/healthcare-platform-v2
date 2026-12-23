@@ -1,0 +1,51 @@
+name: Deploy
+
+# develop -> staging (automatic)      main -> production (add required reviewers on the
+# "production" environment in GitHub: Settings > Environments, for a manual approval gate)
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: [self-hosted, linux]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: healthcare_test
+        ports: ["5432/tcp"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Backend checks and tests
+        working-directory: backend
+        run: npm ci && npm run check && npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/healthcare_test
+      - name: Frontend lint and build
+        working-directory: frontend
+        run: npm ci && npm run lint && npm run build
+
+  deploy:
+    needs: test
+    runs-on: [self-hosted, linux]
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    env:
+      TARGET: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy (build, back up, start, health check, auto-rollback on failure)
+        run: scripts/deploy.sh "$TARGET" "${GITHUB_SHA::8}"
+      - name: Show running containers
+        if: always()
+        run: docker compose -p "hc-$TARGET" ps

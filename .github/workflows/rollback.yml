@@ -1,0 +1,26 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to roll back
+        type: choice
+        options: [staging, production]
+        required: true
+      tag:
+        description: Image tag to roll back to (empty = previous release)
+        required: false
+        default: ""
+
+jobs:
+  rollback:
+    runs-on: [self-hosted, linux]
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Roll back
+        run: scripts/rollback.sh "${{ inputs.environment }}" "${{ inputs.tag }}"
+      - name: Show running containers
+        if: always()
+        run: docker compose -p "hc-${{ inputs.environment }}" ps

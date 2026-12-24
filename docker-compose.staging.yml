@@ -1,0 +1,16 @@
+# Staging overrides: captures all outgoing email in Mailpit instead of sending it for real.
+# Web UI for caught mail: http://<VM>:8025
+
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+  backend:
+    depends_on:
+      mailpit:
+        condition: service_started

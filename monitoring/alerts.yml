@@ -1,0 +1,30 @@
+groups:
+  - name: healthcare
+    rules:
+      - alert: BackendDown
+        expr: up{job="healthcare-backend"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Backend {{ $labels.environment }} is down"
+
+      - alert: HighErrorRate
+        expr: sum by (environment) (rate(http_request_duration_seconds_count{status=~"5.."}[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "5xx responses on {{ $labels.environment }}"
+
+      - alert: SlowRequests
+        expr: histogram_quantile(0.95, sum by (le, environment) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 latency above 1s on {{ $labels.environment }}"
+
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"} < 0.15
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Less than 15% disk space left on the VM"

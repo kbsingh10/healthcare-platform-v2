@@ -16,6 +16,8 @@ Full-stack appointment management platform built with **React + Node.js/Express 
 
 *Only Nginx publishes ports (`443` / `8443`). Backend (`3000`), PostgreSQL (`5432`), and `/metrics` are internal only.*
 
+![home page](screenshots/pic1.png)
+
 ## Roles
 
 * **Admin:** Created on first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `/etc/healthcare/<env>.env`. Views all appointments, updates statuses, cannot book.
@@ -81,6 +83,7 @@ tar xzf actions-runner-linux-x64.tar.gz
 sudo ./svc.sh install vagrant
 sudo ./svc.sh start
 ```
+![home page](screenshots/pic2.png)
 
 ### 4. Prepare the VM
 
@@ -147,6 +150,8 @@ scripts/init-letsencrypt.sh production
 scripts/deploy.sh staging
 docker compose -p hc-staging ps
 ```
+![home page](screenshots/deploy.png)
+![home page](screenshots/docker-c-ps.png)
 
 Future pushes to `develop` deploy automatically via GitHub Actions.
 
@@ -158,6 +163,14 @@ docker compose -p hc-production ps
 curl -I https://healthcare2.kbsingh.com.np/
 curl -i https://healthcare2.kbsingh.com.np/metrics   # should return 404
 ```
+![home page](screenshots/pic3.png)
+![home page](screenshots/admin.png)
+![home page](screenshots/doctors.png)
+![home page](screenshots/departments.png)
+![home page](screenshots/sign-up.png)
+![home page](screenshots/appoinments.png)
+
+
 
 Future merges/pushes to `main` deploy automatically via GitHub Actions.
 
@@ -169,6 +182,10 @@ scripts/deploy-monitoring.sh
 
 * **Grafana:** `http://<VM-IP>:3001` (user `admin`, password in `/etc/healthcare/monitoring.env`).
 * **Prometheus:** SSH tunnel from your Mac (`ssh -L 9090:127.0.0.1:9090 vagrant@<VM-IP>`), then open `http://localhost:9090`.
+
+![home page](screenshots/prometheous.png)
+![home page](screenshots/grafana.png)
+
 
 ---
 
